@@ -30,3 +30,46 @@ jobs:
             ghcr.io/vortex-cloud1997/vortex-web:${{ github.sha }}
             ghcr.io/vortex-cloud1997/vortex-web:main
 
+  actualizar-k8s:
+    needs: imagen
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener gafete del robot
+        id: robot
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.VORTEX_APP_CLIENT_ID }}
+          private-key: ${{ secrets.VORTEX_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: vortex-k8s
+
+      - name: Traer vortex-k8s
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/vortex-k8s
+          token: ${{ steps.robot.outputs.token }}
+          path: vortex-k8s
+
+      - name: Cambiar la imagen al SHA nuevo
+        run: |
+          sed -i "s|vortex-web:.*|vortex-web:${{ github.sha }}|" vortex-k8s/vortex-web/deployment.yaml
+          git -C vortex-k8s diff
+
+      - name: Abrir PR en vortex-k8s
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ steps.robot.outputs.token }}
+          path: vortex-k8s
+          branch: auto/vortex-web-imagen
+          delete-branch: true
+          commit-message: "chore(vortex-web): actualizar imagen a ${{ github.sha }}"
+          title: "chore(vortex-web): desplegar imagen ${{ github.sha }}"
+          body: |
+            Actualización automática de la imagen de vortex-web.
+
+            - **Imagen:** `ghcr.io/vortex-cloud1997/vortex-web:${{ github.sha }}`
+            - **Commit de origen:** ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+            - **Pipeline:** ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Al aprobar y hacer merge, ArgoCD desplegará esta versión.
+
